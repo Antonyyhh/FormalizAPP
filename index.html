@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>FormalizaLink</title>
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#0b57d0"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script><script src="config.js"></script>
+<style>
+:root{--bg:#f3f6f9;--card:#fff;--tx:#1d2733;--mut:#5d6b7a;--bd:#e1e7ee;--tag:#e6edf5;--wbg:#fff4d6;--wtx:#7a5600;--pri:#0b57d0;--sec:#16803c;--dng:#c62828;--link:#0b57d0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1720;--card:#18222e;--tx:#e8eef5;--mut:#9aabbd;--bd:#2a3846;--tag:#243342;--wbg:#3a2f12;--wtx:#f2d48a;--link:#7db4ff;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1720;--card:#18222e;--tx:#e8eef5;--mut:#9aabbd;--bd:#2a3846;--tag:#243342;--wbg:#3a2f12;--wtx:#f2d48a;--link:#7db4ff;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;font-family:'Segoe UI',system-ui,Tahoma,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:#0b57d0;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center}
+header h1{font-size:18px;margin:0}header small{opacity:.85;font-size:13px}
+main{max-width:520px;margin:0 auto;padding:12px 14px 96px}
+#nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:520px;display:flex;background:var(--card);border-top:1px solid var(--bd);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));z-index:5}
+.tab{flex:1;background:none;border:0;color:var(--mut);font-size:11px;padding:4px 0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tab span{font-size:20px}.tab.on{color:var(--link);font-weight:700}
+.seg{display:flex;gap:4px;margin-bottom:12px;overflow-x:auto}
+.seg button{flex:1;white-space:nowrap;padding:8px 10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;font-size:13px;cursor:pointer}
+.seg button.on{background:#0b57d0;color:#fff;border-color:#0b57d0}
+.big{font-size:24px;font-weight:700;color:var(--link)}.ind p{margin:6px 0 0}
+header .btn{background:rgba(255,255,255,.18)}
+input,select{width:100%;padding:9px;margin:6px 0 12px;border:1px solid var(--bd);border-radius:6px;box-sizing:border-box;background:var(--bg);color:var(--tx);font-size:14px}
+label{font-size:13px;color:var(--mut)}
+.job{border:1px solid var(--bd);border-radius:8px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-block;background:var(--tag);padding:3px 10px;border-radius:12px;font-size:12px;margin:0 5px 5px 0}
+.tag.ok{background:#16803c;color:#fff}
+.badge{padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600;background:var(--tag)}
+.badge.Apto,.badge.Contratado{background:#16803c;color:#fff}.badge.Descartado{background:var(--dng);color:#fff}
+.badge.cap{background:#f0b429;color:#3a2a00}
+.warn{background:var(--wbg);color:var(--wtx);padding:10px;border-radius:6px;margin-top:10px;font-size:13px;border-left:4px solid #f0b429}
+.m100{color:var(--sec);font-weight:700}.m50{color:#d97706;font-weight:700}.m0{color:var(--dng);font-weight:700}
+.bar{height:10px;background:var(--tag);border-radius:6px;overflow:hidden;margin:4px 0 12px}.bar i{display:block;height:100%;background:var(--sec)}
+.stat{text-align:center}.stat b{font-size:32px;color:var(--link);display:block}
+.cand{border-top:1px solid var(--bd);padding:10px 0;font-size:14px}
+pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5}
+#toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1d2733;color:#fff;padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;max-width:90%}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<header><h1>🤝 FormalizaLink</h1><small id="who"></small></header>
+<main id="app"></main>
+<nav id="nav"></nav>
+<div id="toast"></div>
+<script>
+let db={users:[],jobs:[],apps:[],enr:[]},sb=null,myId=null,ready=false,IND={},MINW=553553,cd=0;
+const CFG=window.FL_CONFIG||{};
+const $=id=>document.getElementById(id);
+const uid=()=>Date.now()+Math.floor(Math.random()*1000);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>s.split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+const money=n=>'$'+Number(n).toLocaleString('es-CL');
+let me=null,view='home',ctr=null,tt,itab='v';
+const DAY=864e5;
+
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+
+/* ---- Catálogo de cursos (referencial). Si no existe, se genera uno genérico. ---- */
+const CAT={'excel':['Excel para el trabajo',12],'inventario':['Control de inventario básico',10],'licencia b':['Preparación licencia clase B',20],'atención al cliente':['Atención al cliente efectiva',8],'ventas':['Técnicas de venta en comercio',10],'manipulación de alimentos':['Manipulación higiénica de alimentos',6],'caja':['Operación de caja y POS',6]};
+const course=s=>CAT[s]?{t:CAT[s][0],h:CAT[s][1]}:{t:'Curso de '+s,h:8};
+const MODS=4;
+const enr=(u,s)=>db.enr.find(e=>e.uid==u&&e.skill==s);
+const match=(sk,rq)=>rq.length?Math.round(rq.filter(r=>sk.includes(r)).length/rq.length*100):100;
+const user=id=>db.users.find(u=>u.id==id)||{name:'?',skills:[]};
+const st=a=>a.st||(match(user(a.uid).skills,db.jobs.find(j=>j.id==a.jid).req)==100?'Apto':'En capacitación');
+const bcls=s=>s=='En capacitación'?'cap':s;
+const mcls=m=>m==100?'m100':m>=50?'m50':'m0';
+
+/* ---- Datos: base compartida (Supabase) ---- */
+const err=e=>toast('Error: '+((e&&e.message)||e));
+async function run(p,ok){try{const r=await p;if(r&&r.error)throw r.error;await load();if(ok)toast(ok);render()}catch(e){err(e)}}
+const hrs=h=>h?(h==42?'42 horas (completa)':h+' horas'):'';
+async function load(){
+ const [p,j,a,e,m]=await Promise.all(['profiles','jobs','applications','enrollments','app_config'].map(t=>sb.from(t).select('*')));
+ for(const r of [p,j,a,e,m])if(r.error)throw r.error;
+ MINW=+((m.data.find(x=>x.key=='ingreso_minimo')||{}).value||MINW);
+ db.users=p.data.map(u=>({id:u.id,type:u.role,name:u.name,skills:[...new Set([...u.skills,...u.verified_skills])],reg:u.region,com:u.comuna,otras:u.other_regions}));
+ db.jobs=j.data.map(x=>({id:x.id,mid:x.employer_id,mname:x.employer_name,title:x.title,salary:x.salary,contract:x.contract,min:x.min_match,req:x.req,reg:x.region,com:x.comuna,jor:hrs(x.hours),cond:x.conditions||'',createdAt:Date.parse(x.created_at)}));
+ db.apps=a.data.map(x=>({id:x.id,jid:x.job_id,uid:x.worker_id,m0:x.m0,st:x.status=='contratado'?'Contratado':x.status=='descartado'?'Descartado':null,createdAt:Date.parse(x.created_at),decidedAt:x.decided_at?Date.parse(x.decided_at):null,lg:{c:+x.legal_c,p:+x.legal_p,j:+x.legal_j},s3:x.s3,s6:x.s6}));
+ db.enr=e.data.map(x=>({id:x.id,uid:x.worker_id,skill:x.skill,n:x.modules}));
+ const r=await sb.rpc('indicadores');IND=r.data||{}}
+async function boot(){const {data}=await sb.auth.getSession();myId=data.session?data.session.user.id:null;if(myId)try{await load()}catch(e){err(e)}ready=true;render()}
+function init(){if(!CFG.url||CFG.url.includes('TU-PROYECTO')||!window.supabase){ready=true;$('app').innerHTML='<div class="card warn">Falta configurar config.js con la URL y la clave de Supabase. Ver GUIA_DESPLIEGUE.md.</div>';return}
+ sb=supabase.createClient(CFG.url,CFG.key);boot()}
+async function signup(e){e.preventDefault();const f=e.target.elements;
+ const {data,error}=await sb.auth.signUp({email:f.email.value.trim(),password:f.pw.value,options:{data:{role:f.type.value,name:f.name.value.trim(),consent:f.consent.checked?'true':'false'}}});
+ if(error)return err(error);if(!data.session)return toast('Cuenta creada. Revisa tu correo para confirmarla y luego ingresa.');await boot()}
+async function login(e){e.preventDefault();const f=e.target.elements;const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.pw.value});if(error)return err(error);await boot()}
+async function logout(){try{await sb.auth.signOut()}catch(e){}myId=null;db={users:[],jobs:[],apps:[],enr:[]};view='home';render()}
+function go(v){view=v;ctr=null;render()}
+function tab(t){itab=t;render()}
+function contract(jid){ctr=jid;render();scrollTo(0,0)}
+function post(e){e.preventDefault();const f=e.target.elements,h=parseInt(f.jor.value)||null,min=Math.ceil(MINW*(h||42)/42);
+ if(+f.salary.value<min)return toast('El sueldo bruto mínimo para esa jornada es '+money(min)+'.');
+ run(sb.from('jobs').insert({employer_id:myId,employer_name:me.name,title:f.title.value.trim(),salary:+f.salary.value,contract:f.contract.value,min_match:+f.min.value,req:norm(f.skills.value),region:f.reg.value,comuna:f.com.value.trim(),hours:h,conditions:f.cond.value.trim()||null}),'Oferta publicada.')}
+function setSkills(e){e.preventDefault();const f=e.target.elements;run(sb.from('profiles').update({region:f.reg.value,comuna:f.com.value.trim(),skills:norm(f.sk.value),other_regions:f.otras.checked}).eq('id',myId),'Perfil guardado.')}
+function apply(jid){run(sb.from('applications').insert({job_id:jid,worker_id:myId}),'Postulación enviada.')}
+function enroll(s){run(sb.from('enrollments').insert({worker_id:myId,skill:s}),'Curso iniciado.')}
+function advance(s){const e=enr(myId,s);if(e&&e.n<MODS)run(sb.from('enrollments').update({modules:e.n+1}).eq('id',e.id),e.n+1>=MODS?'¡Curso aprobado! Habilidad verificada.':'Módulo completado.')}
+function decide(aid,s){run(sb.from('applications').update({status:s=='Contratado'?'contratado':'descartado'}).eq('id',aid),'Estado: '+s)}
+function toggleLg(aid,k){const a=db.apps.find(x=>x.id==aid);run(sb.from('applications').update({['legal_'+k]:!a.lg[k]}).eq('id',aid))}
+function follow(aid,k,v){run(sb.from('applications').update({[k]:v}).eq('id',aid),'Seguimiento registrado.')}
+async function delAcc(){if(Date.now()-cd>4000){cd=Date.now();return toast('Toca otra vez para eliminar tu cuenta y todos tus datos.')}
+ const r=await sb.rpc('delete_my_account');if(r.error)return err(r.error);await logout();toast('Cuenta eliminada.')}
+function exportMine(){const d={perfil:me,postulaciones:db.apps.filter(a=>a.uid==myId),cursos:db.enr.filter(e=>e.uid==myId)},a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([JSON.stringify(d,null,2)],{type:'application/json'}));a.download='mis_datos.json';a.click()}
+
+/* ---- Vistas ---- */
+function vAuth(){return `<div class="card"><h2>Contrata y capacita, en un solo lugar</h2>
+<p class="mut">Si una persona no cumple el 100% del perfil que busca la empresa, la plataforma le ofrece cursos para cerrar la brecha y la empresa puede seguir su avance.</p>
+<div class="grid"><form onsubmit="login(event)"><h3>Iniciar sesión</h3><label>Correo</label><input name="email" type="email" required><label>Contraseña</label><input name="pw" type="password" required><button class="btn">Ingresar</button></form>
+<form onsubmit="signup(event)"><h3>Crear cuenta</h3><label>Tipo de usuario</label><select name="type"><option value="mype">Empresa (MYPE)</option><option value="trabajador">Trabajador/a</option></select>
+<label>Nombre o razón social</label><input name="name" required><label>Correo</label><input name="email" type="email" required><label>Contraseña (mínimo 8 caracteres)</label><input name="pw" type="password" minlength="8" required>
+<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="consent" required style="width:auto;margin:3px 0 0">Acepto el tratamiento de mis datos según el aviso de privacidad.</label><button class="btn p">Crear cuenta</button></form></div>
+<details><summary>Aviso de privacidad</summary><p class="mut">Se guardan nombre, correo, región y comuna, habilidades, postulaciones y avance de cursos, solo para vincular empresas y trabajadores y calcular indicadores agregados. Una empresa ve únicamente el nombre, la ubicación, las habilidades y el avance de quienes postulan a sus ofertas, nunca tu correo. Puedes descargar tus datos o eliminar tu cuenta en cualquier momento desde tu panel.</p></details></div>`}
+
+function courseBtn(s){const e=enr(me.id,s),c=course(s);
+ if(!e)return `<button class="btn sm p" data-s="${esc(s)}" onclick="enroll(this.dataset.s)">📚 ${esc(s)}: iniciar curso (${c.h} h)</button>`;
+ return `<span class="tag">${esc(s)}: curso ${e.n}/${MODS}</span><a href="#" style="color:var(--link)" onclick="go('courses');return false">continuar</a> `}
+
+function jobW(j){const m=match(me.skills,j.req),miss=j.req.filter(r=>!me.skills.includes(r)),a=db.apps.find(x=>x.jid==j.id&&x.uid==me.id);let act;
+ if(a){const s=st(a);act=`<span class="badge ${bcls(s)}">${s}</span> `+(a.st=='Contratado'?`<button class="btn sm" onclick="contract('${j.id}')">Ver contrato</button>`:'')}
+ else if(m>=j.min)act=`<button class="btn" onclick="apply('${j.id}')">${m==100?'Postular':'Postular y capacitarme'}</button>`;
+ else act=`<button class="btn" disabled>Requiere ${j.min}% de coincidencia</button>`;
+ return `<div class="job"><div class="row"><b>${esc(j.title)} · ${esc(j.mname)}</b><span class="${mcls(m)}">${m}% coincidencia</span></div>
+ <p class="mut" style="margin:4px 0 8px">${esc(j.contract)} · ${money(j.salary)} · acepta capacitar desde ${j.min}%</p><p class="mut" style="margin:0 0 8px">📍 ${DL[dist(j)]}: ${esc(j.com||'')}, ${esc(j.reg||'')} · ⏱ ${esc(j.jor||'Jornada no informada')} · ${esc(j.cond||'Condiciones no informadas')}</p>
+ <div>${j.req.map(r=>`<span class="tag ${me.skills.includes(r)?'ok':''}">${esc(r)}</span>`).join('')}</div>
+ <div>${act}</div>${miss.length?`<div class="warn"><b>Brecha detectada:</b> te falta ${miss.map(esc).join(', ')}.<br>${miss.map(courseBtn).join('')}</div>`:''}</div>`}
+
+const REG=['Arica y Parinacota','Tarapacá','Antofagasta','Atacama','Coquimbo','Valparaíso','Metropolitana de Santiago','O’Higgins','Maule','Ñuble','Biobío','La Araucanía','Los Ríos','Los Lagos','Aysén','Magallanes'];
+const nt=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim();
+const dist=j=>j.reg!=me.reg?2:nt(j.com)==nt(me.com)?0:1;
+const near=()=>db.jobs.map(j=>({j,d:dist(j)})).filter(x=>x.d<2||me.otras);
+const DL=['En tu comuna','En tu región','Otra región'];
+const regSel=(n,v)=>`<select name="${n}" required><option value="">Región…</option>${REG.map(r=>`<option ${r==v?'selected':''}>${esc(r)}</option>`).join('')}</select>`;
+function recs(){const c={};near().forEach(({j})=>j.req.forEach(r=>{if(!me.skills.includes(r))c[r]=(c[r]||0)+1}));return Object.entries(c).sort((a,b)=>b[1]-a[1]).slice(0,5)}
+function vWorker(){const ok=me.reg&&me.com,L=ok?near().map(x=>({...x,m:match(me.skills,x.j.req)})).sort((a,b)=>a.d-b.d||b.m-a.m):[],R=ok?recs():[],hid=ok?db.jobs.length-L.length:0;
+ return `<div class="card"><h2>Hola, ${esc(me.name)}</h2><form onsubmit="setSkills(event)"><label>Región</label>${regSel('reg',me.reg)}<label>Comuna</label><input name="com" required value="${esc(me.com||'')}" placeholder="Ej: Maipú">
+ <label>Mis habilidades (separadas por coma)</label><input name="sk" value="${esc(me.skills.join(', '))}" placeholder="ventas, excel">
+ <label style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input type="checkbox" name="otras" style="width:auto;margin:0" ${me.otras?'checked':''}>Acepto trabajar en otras regiones</label><button class="btn">Guardar y ver recomendaciones</button></form>
+ <div style="margin-top:10px">${me.skills.map(s=>`<span class="tag ok">${esc(s)}</span>`).join('')||'<em class="mut">Aún sin habilidades.</em>'}</div></div>
+ ${ok?'':'<div class="card warn">Indica tu región y comuna para ver ofertas y cursos cerca de ti.</div>'}
+ ${R.length?`<div class="card"><h3>📚 Cursos recomendados para ti</h3><p class="mut">Según las ofertas cerca de ti, estos cursos te acercan a ellas.</p>${R.map(([s,n])=>`<div class="mut" style="margin-top:6px">${esc(course(s).t)} · pedido en ${n} oferta(s)</div>${courseBtn(s)}`).join('')}</div>`:''}
+ ${ok?`<div class="card"><h3>Ofertas cerca de ti (${L.length})</h3>${L.map(x=>jobW(x.j)).join('')||'<p class="mut">Aún no hay ofertas en tu zona.</p>'}${hid&&!me.otras?`<p class="mut">${hid} oferta(s) en otras regiones no se muestran. Puedes activarlas en tu perfil.</p>`:''}</div>`:''}`}
+
+function vCourses(){const mine=db.enr.filter(e=>e.uid==me.id);
+ const gaps=recs().map(r=>r[0]).filter(r=>!enr(me.id,r));
+ return `<div class="card"><h2>Mis cursos</h2>${mine.map(e=>{const c=course(e.skill),done=e.n>=MODS;
+ return `<div class="job"><div class="row"><b>${esc(c.t)}</b><span class="mut">${c.h} h · habilidad: ${esc(e.skill)}</span></div>
+ <div class="bar"><i style="width:${e.n/MODS*100}%"></i></div><div class="row"><span class="mut">${e.n} de ${MODS} módulos</span>
+ ${done?'<span class="badge Apto">🎓 Certificado obtenido</span>':`<button class="btn sm" data-s="${esc(e.skill)}" onclick="advance(this.dataset.s)">Completar siguiente módulo</button>`}</div></div>`}).join('')||'<p class="mut">Aún no has iniciado cursos.</p>'}</div>
+ ${gaps.length?`<div class="card"><h3>Recomendados según las ofertas</h3>${gaps.map(courseBtn).join('')}</div>`:''}`}
+
+const LG=[['c','Contrato escrito y firmado (Art. 9 CT)'],['p','Cotizaciones previsionales y de salud al día'],['j','Jornada y remuneración conforme a ley']];
+function hiredBox(a){const d=Math.floor((Date.now()-a.decidedAt)/DAY),lg=a.lg||{};
+ const fu=(k,n,l)=>a[k]!=null?`<span class="badge ${a[k]?'Apto':'Descartado'}">${l}: ${a[k]?'continúa':'no continúa'}</span> `:d>=n?`${l}: <button class="btn sm" onclick="follow('${a.id}','${k}',true)">Continúa</button><button class="btn sm d" onclick="follow('${a.id}','${k}',false)">No continúa</button> `:`<span class="mut">${l}: disponible en ${n-d} días</span> `;
+ return `<div class="warn" style="background:var(--tag);color:var(--tx);border-color:var(--sec)"><b>Formalización</b>${LG.map(([k,t])=>`<label style="display:block;color:var(--tx)"><input type="checkbox" style="width:auto;margin:4px 8px 4px 0" ${lg[k]?'checked':''} onchange="toggleLg('${a.id}','${k}')">${t}</label>`).join('')}<div style="margin-top:6px"><b>Permanencia</b><br>${fu('s3',90,'3 meses')}${fu('s6',180,'6 meses')}</div></div>`}
+function jobM(j){const as=db.apps.filter(a=>a.jid==j.id);
+ return `<div class="card"><div class="row"><b>${esc(j.title)}</b><span class="mut">${esc(j.contract)} · ${money(j.salary)}</span></div>
+ <div style="margin:6px 0">${j.req.map(r=>`<span class="tag">${esc(r)}</span>`).join('')}</div><p class="mut">📍 ${esc(j.com||'')}, ${esc(j.reg||'')} · Acepta candidatos desde ${j.min}% de coincidencia · ${as.length} postulante(s)</p>
+ ${as.map(a=>{const u=user(a.uid),m=match(u.skills,j.req),miss=j.req.filter(r=>!u.skills.includes(r)),s=st(a);
+ return `<div class="cand"><div class="row"><b>${esc(u.name)}</b><span><span class="${mcls(m)}">${m}%</span> <span class="badge ${bcls(s)}">${s}</span></span></div>
+ ${miss.length?`<div class="mut">Capacitándose: ${miss.map(x=>{const e=enr(u.id,x);return esc(x)+' ('+(e?e.n+'/'+MODS:'sin iniciar')+')'}).join(', ')}</div>`:'<div class="mut">Cumple todos los requisitos.</div>'}
+ ${a.st=='Contratado'?hiredBox(a):a.st?'':`<button class="btn sm" onclick="decide('${a.id}','Contratado')">Contratar</button><button class="btn sm d" onclick="decide('${a.id}','Descartado')">Descartar</button>`}</div>`}).join('')}</div>`}
+
+function vMype(){const mj=db.jobs.filter(j=>j.mid==me.id);
+ return `<div class="card"><h2>${esc(me.name)}</h2><p class="mut">Publica vacantes con contrato formal y decide cuánta brecha estás dispuesto/a a capacitar.</p>
+ <form onsubmit="post(event)"><div class="grid"><div><label>Cargo</label><input name="title" required placeholder="Operario de bodega"><label>Sueldo bruto mensual (CLP)</label><input name="salary" type="number" min="0" required></div>
+ <div><label>Tipo de contrato</label><select name="contract"><option>Indefinido</option><option>Plazo Fijo</option><option>Por Obra o Faena</option></select>
+ <label>Acepto postulantes desde</label><select name="min"><option value="100">100% (solo perfil completo)</option><option value="70">70% (capacitando la brecha)</option><option value="50" selected>50%</option><option value="30">30%</option></select></div></div>
+ <div class="grid"><div><label>Región del puesto</label>${regSel('reg','')}</div><div><label>Comuna</label><input name="com" required placeholder="Ej: Maipú"></div></div><div class="grid"><div><label>Jornada semanal</label><select name="jor"><option value="">No informar</option><option>42 horas (completa)</option><option>30 horas</option><option>24 horas</option><option>20 horas</option></select></div><div><label>Condiciones (colación, lugar, beneficios)</label><input name="cond" placeholder="Lun–vie, colación incluida"></div></div><label>Habilidades requeridas (separadas por coma)</label><input name="skills" required placeholder="excel, inventario, licencia b"><button class="btn">Publicar vacante</button></form></div>
+ <h3>Tus ofertas</h3>${mj.map(jobM).join('')||'<div class="card mut">Aún no publicas ofertas.</div>'}`}
+
+function bar(l,v,max){return `<div class="row"><span>${l}</span><b>${v}</b></div><div class="bar"><i style="width:${max?v/max*100:0}%"></i></div>`}
+const pct=(n,d)=>d?Math.round(n/d*100):null,P=v=>v==null?'–':v+'%';
+function ind(n,v,d,x){return `<div class="card ind"><div class="row"><b>${n}</b><span class="big">${v}</span></div><p class="mut">${d}</p>${x?`<p class="mut"><i>${x}</i></p>`:''}</div>`}
+function vInd(){const I=IND||{},n=k=>+I[k]||0,T={v:'Vinculación',c:'Capacitación',t:'Transparencia',l:'Marco legal'};let b;
+ if(itab=='v')b=ind('Trabajadores vinculados a microempresas',n('hired_workers'),'Personas que lograron una vinculación laboral mediante la plataforma.')+
+  ind('Postulaciones que terminan en contratación',P(pct(n('hired'),n('apps'))),'Proporción de postulaciones que derivan en una contratación efectiva.',n('hired')+' de '+n('apps')+' postulaciones')+
+  ind('Contrataciones formalizadas',P(pct(n('formal'),n('hired'))),'Contratos con las tres casillas legales marcadas por la empresa (declaración, no verificación oficial).',n('formal')+' de '+n('hired')+' contrataciones');
+ else if(itab=='c')b=ind('Trabajadores que mejoran su perfil',P(pct(n('done_workers'),n('enr_workers'))),'Quienes iniciaron capacitación y completaron al menos un curso.',n('done_workers')+' de '+n('enr_workers')+' trabajadores')+
+  ind('Trabajadores que acceden a capacitación',n('enr_workers'),'Usuarios que participan en instancias de formación.')+
+  ind('Coincidencia entre habilidades y requisitos',P(I.avg_m0==null?null:n('avg_m0')),'Compatibilidad promedio entre competencias y exigencias, al postular.','Hoy, tras capacitarse: '+P(I.avg_now==null?null:n('avg_now')));
+ else if(itab=='t')b=ind('Ofertas con jornada, remuneración y condiciones',P(pct(n('jobs_ok'),n('jobs'))),'Publicaciones que informan las condiciones completas de contratación.',n('jobs_ok')+' de '+n('jobs')+' ofertas')+
+  ind('Microempresas que usan la plataforma',n('mypes'),'Empresas que participan en el sistema.')+
+  ind('Tiempo de publicación a contratación',I.days==null?'–':I.days+' días','Promedio entre publicar una oferta y contratar a una persona.')+
+  ind('Permanencia a 3 y 6 meses',P(pct(n('s3ok'),n('s3n')))+' / '+P(pct(n('s6ok'),n('s6n'))),'Contratados que siguen en el puesto, según el seguimiento que registra la empresa.','3 meses: '+n('s3ok')+' de '+n('s3n')+' · 6 meses: '+n('s6ok')+' de '+n('s6n'));
+ else b=`<div class="card"><h3>Marco legal (Chile)</h3><p class="mut">Referencia usada para medir la formalización. No reemplaza asesoría legal.</p>
+  <p><b>Art. 9 Código del Trabajo.</b> Contrato escrito y firmado en dos ejemplares dentro de 15 días desde la incorporación (5 días si es por obra o faena, trabajo determinado o menos de 30 días).</p>
+  <p><b>Art. 10.</b> Menciones mínimas, entre ellas remuneración y jornada.</p>
+  <p><b>Ley 21.561.</b> Jornada máxima de 42 horas desde el 26 de abril de 2026 y de 40 horas desde el 26 de abril de 2028.</p>
+  <p><b>Ingreso mínimo.</b> La plataforma rechaza ofertas con remuneración bruta inferior al mínimo proporcional a la jornada (valor configurable: ${money(MINW)}).</p></div>
+  <div class="card"><h3>Cumplimiento en contrataciones</h3>${LG.map(([k,t])=>bar(t,n('l'+k),n('hired')||1)).join('')}<p class="mut">${n('hired')} contratación(es) registradas.</p></div>`;
+ return `<h3>Indicadores</h3><div class="seg">${Object.keys(T).map(k=>`<button class="${itab==k?'on':''}" onclick="tab('${k}')">${T[k]}</button>`).join('')}</div>${b}`}
+
+function vContract(){const j=db.jobs.find(x=>x.id==ctr);
+ const pend=j.req.filter(r=>!me.skills.includes(r));
+ return `<div class="card"><div class="row"><h3>Borrador de contrato</h3><button class="btn sm d" onclick="go('home')">Cerrar</button></div><pre>CONTRATO DE TRABAJO (${esc(j.contract.toUpperCase())})
+
+Empleador: ${esc(j.mname)}
+Trabajador/a: ${esc(me.name)}
+Cargo: ${esc(j.title)}
+Jornada: ${esc(j.jor||'por definir')}
+Lugar de trabajo: ${esc(j.com||'')}, ${esc(j.reg||'')}
+Remuneración líquida mensual: ${money(j.salary)}
+${pend.length?`\nCláusula de capacitación: el/la trabajador/a se compromete a completar la capacitación en ${esc(pend.join(', '))} y el empleador a facilitar el tiempo necesario.\n`:''}
+Documento referencial generado automáticamente. Debe ser revisado antes de su firma.</pre></div>`}
+
+function render(){
+ me=db.users.find(u=>u.id==myId)||null;if(!ready){$('app').innerHTML='<div class="card mut">Cargando…</div>';return}
+ const t=(v,i,l)=>`<button class="tab ${view==v?'on':''}" onclick="go('${v}')"><span>${i}</span>${l}</button>`;
+ $('who').textContent=me?me.name:'';
+ $('nav').innerHTML=t('home','🏠',me&&me.type=='mype'?'Ofertas':'Inicio')+(me&&me.type=='trabajador'?t('courses','📚','Cursos'):'')+t('ind','📊','Indicadores')+(me?`<button class="tab" onclick="logout()"><span>🚪</span>Salir</button>`:'');
+ let h;
+ if(view=='ind')h=vInd();else if(!me)h=vAuth();else if(me.type=='mype')h=vMype();else h=(ctr?vContract():'')+(view=='courses'?vCourses():vWorker());
+ if(me&&view!='ind')h+=`<div class="card"><h3>Mi privacidad</h3><button class="btn sm p" onclick="exportMine()">Descargar mis datos</button><button class="btn sm d" onclick="delAcc()">Eliminar mi cuenta</button></div>`;
+ $('app').innerHTML=h}
+init();
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+</script>
+</body>
+</html>

@@ -1,0 +1,2 @@
+// Pega aquí los datos de tu proyecto Supabase (Project Settings → API). La clave "anon/public" es pública por diseño; la protegen las reglas RLS de schema.sql.
+window.FL_CONFIG={url:"https://deyywdharfxjhanlehmx.supabase.co",key:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRleXl3ZGhhcmZ4amhhbmxlaG14Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY3MzM3NTEsImV4cCI6MjExMjMwOTc1MX0.UzgUP9Hvbjbn_4kg-_AvgCrz0WpbWxNrqeMMbZUTqbQ"};
