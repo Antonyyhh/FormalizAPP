@@ -48,7 +48,7 @@ pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.5}
 <nav id="nav"></nav>
 <div id="toast"></div>
 <script>
-let db={users:[],jobs:[],apps:[],enr:[]},sb=null,myId=null,ready=false,IND={},MINW=553553,cd=0;
+let db={users:[],jobs:[],apps:[],enr:[],courses:[],asg:[]},sb=null,myId=null,ready=false,IND={},MINW=553553,cd=0;
 const CFG=window.FL_CONFIG||{};
 const $=id=>document.getElementById(id);
 const uid=()=>Date.now()+Math.floor(Math.random()*1000);
@@ -83,7 +83,8 @@ async function load(){
  db.jobs=j.data.map(x=>({id:x.id,mid:x.employer_id,mname:x.employer_name,title:x.title,salary:x.salary,contract:x.contract,min:x.min_match,req:x.req,reg:x.region,com:x.comuna,jor:hrs(x.hours),cond:x.conditions||'',createdAt:Date.parse(x.created_at)}));
  db.apps=a.data.map(x=>({id:x.id,jid:x.job_id,uid:x.worker_id,m0:x.m0,st:x.status=='contratado'?'Contratado':x.status=='descartado'?'Descartado':null,createdAt:Date.parse(x.created_at),decidedAt:x.decided_at?Date.parse(x.decided_at):null,lg:{c:+x.legal_c,p:+x.legal_p,j:+x.legal_j},s3:x.s3,s6:x.s6}));
  db.enr=e.data.map(x=>({id:x.id,uid:x.worker_id,skill:x.skill,n:x.modules}));
- const r=await sb.rpc('indicadores');IND=r.data||{}}
+ const [c,ca]=await Promise.all(['courses','course_assignments'].map(t=>sb.from(t).select('*')));for(const r of [c,ca])if(r.error)throw r.error;db.courses=c.data;db.asg=ca.data;
+ const r=await sb.rpc('indicadores'),r2=await sb.rpc('indicadores_cursos');IND={...(r.data||{}),...(r2.data||{})}}
 async function boot(){const {data}=await sb.auth.getSession();myId=data.session?data.session.user.id:null;if(myId)try{await load()}catch(e){err(e)}ready=true;render()}
 function init(){if(!CFG.url||CFG.url.includes('TU-PROYECTO')||!window.supabase){ready=true;$('app').innerHTML='<div class="card warn">Falta configurar config.js con la URL y la clave de Supabase. Ver GUIA_DESPLIEGUE.md.</div>';return}
  sb=supabase.createClient(CFG.url,CFG.key);boot()}
@@ -91,7 +92,7 @@ async function signup(e){e.preventDefault();const f=e.target.elements;
  const {data,error}=await sb.auth.signUp({email:f.email.value.trim(),password:f.pw.value,options:{data:{role:f.type.value,name:f.name.value.trim(),consent:f.consent.checked?'true':'false'}}});
  if(error)return err(error);if(!data.session)return toast('Cuenta creada. Revisa tu correo para confirmarla y luego ingresa.');await boot()}
 async function login(e){e.preventDefault();const f=e.target.elements;const {error}=await sb.auth.signInWithPassword({email:f.email.value.trim(),password:f.pw.value});if(error)return err(error);await boot()}
-async function logout(){try{await sb.auth.signOut()}catch(e){}myId=null;db={users:[],jobs:[],apps:[],enr:[]};view='home';render()}
+async function logout(){try{await sb.auth.signOut()}catch(e){}myId=null;db={users:[],jobs:[],apps:[],enr:[],courses:[],asg:[]};view='home';render()}
 function go(v){view=v;ctr=null;render()}
 function tab(t){itab=t;render()}
 function contract(jid){ctr=jid;render();scrollTo(0,0)}
@@ -100,8 +101,6 @@ function post(e){e.preventDefault();const f=e.target.elements,h=parseInt(f.jor.v
  run(sb.from('jobs').insert({employer_id:myId,employer_name:me.name,title:f.title.value.trim(),salary:+f.salary.value,contract:f.contract.value,min_match:+f.min.value,req:norm(f.skills.value),region:f.reg.value,comuna:f.com.value.trim(),hours:h,conditions:f.cond.value.trim()||null}),'Oferta publicada.')}
 function setSkills(e){e.preventDefault();const f=e.target.elements;run(sb.from('profiles').update({region:f.reg.value,comuna:f.com.value.trim(),skills:norm(f.sk.value),other_regions:f.otras.checked}).eq('id',myId),'Perfil guardado.')}
 function apply(jid){run(sb.from('applications').insert({job_id:jid,worker_id:myId}),'Postulación enviada.')}
-function enroll(s){run(sb.from('enrollments').insert({worker_id:myId,skill:s}),'Curso iniciado.')}
-function advance(s){const e=enr(myId,s);if(e&&e.n<MODS)run(sb.from('enrollments').update({modules:e.n+1}).eq('id',e.id),e.n+1>=MODS?'¡Curso aprobado! Habilidad verificada.':'Módulo completado.')}
 function decide(aid,s){run(sb.from('applications').update({status:s=='Contratado'?'contratado':'descartado'}).eq('id',aid),'Estado: '+s)}
 function toggleLg(aid,k){const a=db.apps.find(x=>x.id==aid);run(sb.from('applications').update({['legal_'+k]:!a.lg[k]}).eq('id',aid))}
 function follow(aid,k,v){run(sb.from('applications').update({[k]:v}).eq('id',aid),'Seguimiento registrado.')}
@@ -119,10 +118,8 @@ function vAuth(){return `<div class="card"><h2>Contrata y capacita, en un solo l
 <label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="consent" required style="width:auto;margin:3px 0 0">Acepto el tratamiento de mis datos según el aviso de privacidad.</label><button class="btn p">Crear cuenta</button></form></div>
 <details><summary>Aviso de privacidad</summary><p class="mut">Se guardan nombre, correo, región y comuna, habilidades, postulaciones y avance de cursos, solo para vincular empresas y trabajadores y calcular indicadores agregados. Una empresa ve únicamente el nombre, la ubicación, las habilidades y el avance de quienes postulan a sus ofertas, nunca tu correo. Puedes descargar tus datos o eliminar tu cuenta en cualquier momento desde tu panel.</p></details></div>`}
 
-function courseBtn(s){const e=enr(me.id,s),c=course(s);
- if(!e)return `<button class="btn sm p" data-s="${esc(s)}" onclick="enroll(this.dataset.s)">📚 ${esc(s)}: iniciar curso (${c.h} h)</button>`;
- return `<span class="tag">${esc(s)}: curso ${e.n}/${MODS}</span><a href="#" style="color:var(--link)" onclick="go('courses');return false">continuar</a> `}
-
+function courseBtn(s){const a=db.asg.find(x=>x.worker_id==myId&&(db.courses.find(c=>c.id==x.course_id)||{}).skill==s);
+ return a?`<span class="tag">${esc(s)}: curso ${a.status}</span><a href="#" style="color:var(--link)" onclick="go('courses');return false">ver</a> `:`<span class="tag">${esc(s)}: sin curso asignado</span>`}
 function jobW(j){const m=match(me.skills,j.req),miss=j.req.filter(r=>!me.skills.includes(r)),a=db.apps.find(x=>x.jid==j.id&&x.uid==me.id);let act;
  if(a){const s=st(a);act=`<span class="badge ${bcls(s)}">${s}</span> `+(a.st=='Contratado'?`<button class="btn sm" onclick="contract('${j.id}')">Ver contrato</button>`:'')}
  else if(m>=j.min)act=`<button class="btn" onclick="apply('${j.id}')">${m==100?'Postular':'Postular y capacitarme'}</button>`;
@@ -148,13 +145,30 @@ function vWorker(){const ok=me.reg&&me.com,L=ok?near().map(x=>({...x,m:match(me.
  ${R.length?`<div class="card"><h3>📚 Cursos recomendados para ti</h3><p class="mut">Según las ofertas cerca de ti, estos cursos te acercan a ellas.</p>${R.map(([s,n])=>`<div class="mut" style="margin-top:6px">${esc(course(s).t)} · pedido en ${n} oferta(s)</div>${courseBtn(s)}`).join('')}</div>`:''}
  ${ok?`<div class="card"><h3>Ofertas cerca de ti (${L.length})</h3>${L.map(x=>jobW(x.j)).join('')||'<p class="mut">Aún no hay ofertas en tu zona.</p>'}${hid&&!me.otras?`<p class="mut">${hid} oferta(s) en otras regiones no se muestran. Puedes activarlas en tu perfil.</p>`:''}</div>`:''}`}
 
-function vCourses(){const mine=db.enr.filter(e=>e.uid==me.id);
- const gaps=recs().map(r=>r[0]).filter(r=>!enr(me.id,r));
- return `<div class="card"><h2>Mis cursos</h2>${mine.map(e=>{const c=course(e.skill),done=e.n>=MODS;
- return `<div class="job"><div class="row"><b>${esc(c.t)}</b><span class="mut">${c.h} h · habilidad: ${esc(e.skill)}</span></div>
- <div class="bar"><i style="width:${e.n/MODS*100}%"></i></div><div class="row"><span class="mut">${e.n} de ${MODS} módulos</span>
- ${done?'<span class="badge Apto">🎓 Certificado obtenido</span>':`<button class="btn sm" data-s="${esc(e.skill)}" onclick="advance(this.dataset.s)">Completar siguiente módulo</button>`}</div></div>`}).join('')||'<p class="mut">Aún no has iniciado cursos.</p>'}</div>
- ${gaps.length?`<div class="card"><h3>Recomendados según las ofertas</h3>${gaps.map(courseBtn).join('')}</div>`:''}`}
+function vCourses(){const A=db.asg.filter(a=>a.worker_id==myId);
+ return `<div class="card"><h2>Mis cursos</h2><p class="mut">Los cursos los asignan las empresas a quienes postulan a sus ofertas. Se aprueban con un cuestionario o con la validación de la empresa.</p>${A.map(a=>{const c=db.courses.find(x=>x.id==a.course_id)||{};
+ return `<div class="job"><div class="row"><b>${esc(c.title||'')}</b><span class="badge ${a.status=='aprobado'?'Apto':a.status=='reprobado'?'Descartado':'cap'}">${a.status}${a.score!=null?' · '+a.score+'%':''}</span></div>
+ <div class="mut">Habilidad: ${esc(c.skill||'')}${c.description?' · '+esc(c.description):''}</div>${c.material_url?`<a href="${esc(c.material_url)}" target="_blank" rel="noopener" style="color:var(--link)">Abrir material</a>`:''}
+ ${a.status=='aprobado'?'<div>🎓 Habilidad verificada</div>':c.manual_approval?'<div class="mut">La empresa aprobará tu curso cuando lo complete.</div>':`<div><button class="btn sm" onclick="openQuiz('${a.id}')">Rendir cuestionario (mínimo ${c.pass_score}%)</button></div>`}<div id="q_${a.id}"></div></div>`}).join('')||'<p class="mut">Aún no tienes cursos asignados.</p>'}</div>`}
+function vTrain(){const mine=db.courses.filter(c=>c.employer_id==myId),cand=[...new Map(db.apps.filter(a=>db.jobs.find(j=>j.id==a.jid&&j.mid==myId)).map(a=>[a.uid,user(a.uid)])).values()];
+ return `<div class="card"><h2>Crear curso</h2><form onsubmit="newCourse(event)"><label>Título</label><input name="title" required><label>Habilidad que enseña</label><input name="skill" required placeholder="caja"><label>Descripción</label><input name="desc"><label>Enlace al material (PDF, video o carpeta)</label><input name="url" type="url" placeholder="https://...">
+ <label>Nota mínima para aprobar (%)</label><input name="pass" type="number" min="1" max="100" value="70"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="manual" style="width:auto;margin:0">Aprobación manual (sin cuestionario)</label>
+ <label>Preguntas, una por línea: pregunta;opción 1;opción 2;opción 3;número de la correcta</label><textarea name="qs" rows="5" style="width:100%;box-sizing:border-box;margin:6px 0 12px"></textarea><button class="btn">Crear curso</button></form></div>
+ <h3>Mis cursos</h3>${mine.map(c=>`<div class="card"><b>${esc(c.title)}</b> <span class="mut">· ${esc(c.skill)} · ${c.manual_approval?'aprobación manual':'mínimo '+c.pass_score+'%'}</span>
+ ${db.asg.filter(a=>a.course_id==c.id).map(a=>`<div class="cand">${esc(user(a.worker_id).name)} <span class="badge ${a.status=='aprobado'?'Apto':'cap'}">${a.status}${a.score!=null?' '+a.score+'%':''}</span>${c.manual_approval&&a.status!='aprobado'?` <button class="btn sm" onclick="approve('${a.id}')">Aprobar</button>`:''}</div>`).join('')}
+ <form onsubmit="assign(event,'${c.id}')" style="margin-top:8px"><label>Asignar a un postulante</label><select name="w">${cand.map(u=>`<option value="${u.id}">${esc(u.name)}</option>`).join('')}</select><button class="btn sm">Asignar</button></form></div>`).join('')||'<div class="card mut">Aún no creas cursos.</div>'}`}
+async function newCourse(e){e.preventDefault();const f=e.target.elements,man=f.manual.checked,qs=f.qs.value.split('\n').map(l=>l.split(';').map(x=>x.trim())).filter(p=>p.length>=4);
+ if(!man&&qs.length<3)return toast('Agrega al menos 3 preguntas con el formato indicado, o usa aprobación manual.');
+ const c=await sb.from('courses').insert({employer_id:myId,title:f.title.value.trim(),skill:f.skill.value.trim().toLowerCase(),description:f.desc.value.trim()||null,material_url:f.url.value.trim()||null,pass_score:+f.pass.value,manual_approval:man}).select().single();
+ if(c.error)return err(c.error);
+ if(!man){const r=await sb.from('course_questions').insert(qs.map((p,i)=>({course_id:c.data.id,pos:i+1,question:p[0],options:p.slice(1,-1),correct:+p[p.length-1]})));if(r.error){await sb.from('courses').delete().eq('id',c.data.id);return err(r.error)}}
+ await load();toast('Curso creado.');render()}
+const assign=(e,cid)=>{e.preventDefault();run(sb.from('course_assignments').insert({course_id:cid,worker_id:e.target.elements.w.value}),'Curso asignado.')};
+const approve=id=>run(sb.rpc('approve_manual',{a:id}),'Curso aprobado.');
+async function openQuiz(id){const r=await sb.rpc('course_quiz',{a:id});if(r.error)return err(r.error);
+ $('q_'+id).innerHTML=`<form onsubmit="sendQuiz(event,'${id}')">${r.data.map(q=>`<p><b>${q.pos}. ${esc(q.q)}</b></p>${q.options.map((o,i)=>`<label style="display:block;color:var(--tx)"><input type="radio" name="q${q.pos}" value="${i+1}" required style="width:auto;margin:3px 8px 3px 0">${esc(o)}</label>`).join('')}`).join('')}<button class="btn">Enviar respuestas</button></form>`}
+async function sendQuiz(e,id){e.preventDefault();const n=e.target.querySelectorAll('p').length,ans=[];for(let i=1;i<=n;i++)ans.push(+e.target.elements['q'+i].value);
+ const r=await sb.rpc('submit_quiz',{a:id,answers:ans});if(r.error)return err(r.error);await load();toast(r.data.passed?'¡Aprobado con '+r.data.score+'%!':'Obtuviste '+r.data.score+'%. Puedes reintentar.');render()}
 
 const LG=[['c','Contrato escrito y firmado (Art. 9 CT)'],['p','Cotizaciones previsionales y de salud al día'],['j','Jornada y remuneración conforme a ley']];
 function hiredBox(a){const d=Math.floor((Date.now()-a.decidedAt)/DAY),lg=a.lg||{};
@@ -207,7 +221,7 @@ Trabajador/a: ${esc(me.name)}
 Cargo: ${esc(j.title)}
 Jornada: ${esc(j.jor||'por definir')}
 Lugar de trabajo: ${esc(j.com||'')}, ${esc(j.reg||'')}
-Remuneración líquida mensual: ${money(j.salary)}
+Remuneración bruta mensual: ${money(j.salary)}
 ${pend.length?`\nCláusula de capacitación: el/la trabajador/a se compromete a completar la capacitación en ${esc(pend.join(', '))} y el empleador a facilitar el tiempo necesario.\n`:''}
 Documento referencial generado automáticamente. Debe ser revisado antes de su firma.</pre></div>`}
 
@@ -215,9 +229,9 @@ function render(){
  me=db.users.find(u=>u.id==myId)||null;if(!ready){$('app').innerHTML='<div class="card mut">Cargando…</div>';return}
  const t=(v,i,l)=>`<button class="tab ${view==v?'on':''}" onclick="go('${v}')"><span>${i}</span>${l}</button>`;
  $('who').textContent=me?me.name:'';
- $('nav').innerHTML=t('home','🏠',me&&me.type=='mype'?'Ofertas':'Inicio')+(me&&me.type=='trabajador'?t('courses','📚','Cursos'):'')+t('ind','📊','Indicadores')+(me?`<button class="tab" onclick="logout()"><span>🚪</span>Salir</button>`:'');
+ $('nav').innerHTML=t('home','🏠',me&&me.type=='mype'?'Ofertas':'Inicio')+(me&&me.type=='trabajador'?t('courses','📚','Cursos'):me&&me.type=='mype'?t('train','🎓','Cursos'):'')+t('ind','📊','Indicadores')+(me?`<button class="tab" onclick="logout()"><span>🚪</span>Salir</button>`:'');
  let h;
- if(view=='ind')h=vInd();else if(!me)h=vAuth();else if(me.type=='mype')h=vMype();else h=(ctr?vContract():'')+(view=='courses'?vCourses():vWorker());
+ if(view=='ind')h=vInd();else if(!me)h=vAuth();else if(me.type=='mype')h=view=='train'?vTrain():vMype();else h=(ctr?vContract():'')+(view=='courses'?vCourses():vWorker());
  if(me&&view!='ind')h+=`<div class="card"><h3>Mi privacidad</h3><button class="btn sm p" onclick="exportMine()">Descargar mis datos</button><button class="btn sm d" onclick="delAcc()">Eliminar mi cuenta</button></div>`;
  $('app').innerHTML=h}
 init();
